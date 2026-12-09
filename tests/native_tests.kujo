@@ -59,3 +59,12 @@ test "credential redaction preserves ordinary JSON literals" {
     assert_equal(reply["data"]["message"],"[REDACTED]")
     assert_equal(parse_json(reply["response"]["_body"]),reply["data"])
 }
+
+test "malformed native transport reply returns a structured failure" {
+    client := create_client({"api_key":"fixture-key","transport":func(url,options) {
+        return {"_status":200,"_body":"{}"}
+    }})
+    result := client_chat(client,{})
+    assert_false(result["ok"])
+    assert_equal(result["message"],"DeepSeek transport must return a Result.")
+}

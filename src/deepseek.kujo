@@ -83,6 +83,7 @@ func request(client, base, path, method, payload, streaming) {
     if type(payload) == "dict" { options["_body"] := to_json(payload) }
     if streaming { options["stream"] := true }
     result := transport(base+path,options)
+    if type(result) != "result" { return Err("DeepSeek transport must return a Result.") }
     match result {
         case Err(error): { return Err(redact(to_string(error),key)) }
         case Ok(response): {
@@ -100,7 +101,6 @@ func request(client, base, path, method, payload, streaming) {
             }
             return Ok(safe_response)
         }
-        case other: { return Err("DeepSeek transport must return a Result.") }
     }
 }
 
