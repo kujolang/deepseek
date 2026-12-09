@@ -4,11 +4,9 @@
 [![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![built with Kujo](https://img.shields.io/badge/built%20with-Kujo-white.svg)](https://github.com/kujolang/kujo)
 
-DeepSeek chat and reasoning models for Kujo 1.5.0 or later through the compatible API.
+DeepSeek chat and reasoning models for Kujo 1.6.0 or later through the compatible API.
 
 ## Install
-
-The current package requires Kujo 1.6.0 or newer.
 
 ```bash
 kujo run /path/to/kennel/kennel.kujo \
@@ -58,4 +56,4 @@ bash scripts/release_quality_gate.sh
 bash scripts/verify_installed_package.sh
 ```
 
-The default gate is deterministic and offline. See [docs/](docs/) for implementation and Contract v1 evidence.
+The release gate uses deterministic fixtures. When running it directly from a source checkout, set `KUJO_MODULE_PATH` to the AI SDK checkout at the commit pinned in `kennel.toml`. The installed-package smoke downloads the release through Kennel. See [docs/](docs/) for implementation and Contract v1 evidence.
