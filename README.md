@@ -39,7 +39,7 @@ print(result["data"]["choices"][0]["message"]["content"])
 
 ## Native API
 
-The native layer handles DeepSeek chat, model discovery, reasoning controls, tools, JSON output and usage metadata. For a native chat request with `stream: true`, successful results include buffered `events`. The standalone parser also reports whether it encountered the completion marker.
+The native layer handles DeepSeek chat, model discovery, reasoning controls, tools, JSON output and usage metadata. For a native chat request with `stream: true`, successful results include buffered `events`. The standalone parser also reports whether it encountered the completion marker. Use decoded `events` when handling chat results. Raw fragments in `response` are diagnostics and may be combined during credential redaction.
 
 ## AI SDK integration
 
