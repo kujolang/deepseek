@@ -21,24 +21,42 @@ func redact(text, key) {
     return text
 }
 
-func redact_value(value, key) {
-    if key == "" { return value }
-    if type(value) == "string" { return redact(value,key) }
-    if type(value) != "dict" && type(value) != "array" { return value }
-    encoded := to_json(value)
-    key_literal := to_json(key)
-    if contains(encoded,substring(key_literal,1,len(key_literal)-1)) == 0 { return value }
-    // Inspect JSON text tokens so numbers and nested structure keep their types.
+func contains_json_key(encoded, key) {
+    literal := to_json(key)
+    return contains(encoded,substring(literal,1,len(literal)-1)) > 0
+}
+
+func redact_json_text(encoded, key) {
+    // Redact JSON strings without changing boolean, null or number literals.
     pattern := "\"(?:[^\"\\\\]|\\\\.)*\""
     literals := regex_split(encoded,pattern)
     index := 0
     output := []
     for token in regex_find_all(encoded,pattern) {
+        decoded := parse_json(token)
+        sanitized := redact(decoded,key)
+        if sanitized != decoded { token = to_json(sanitized) }
         output = push(output,literals[index])
-        output = push(output,to_json(redact(parse_json(token),key)))
+        output = push(output,token)
         index = index + 1
     }
-    return parse_json(join(push(output,literals[index]),""))
+    return join(push(output,literals[index]),"")
+}
+
+func redact_body(body, key) {
+    if type(body) != "string" || key == "" { return body }
+    if !contains_json_key(body,key) && contains(body,key) == 0 && contains(body,"\\") == 0 { return body }
+    try { parse_json(body) } except error { return redact(body,key) }
+    return redact_json_text(body,key)
+}
+
+func redact_value(value, key) {
+    if key == "" { return value }
+    if type(value) == "string" { return redact(value,key) }
+    if type(value) != "dict" && type(value) != "array" { return value }
+    encoded := to_json(value)
+    if !contains_json_key(encoded,key) { return value }
+    return parse_json(redact_json_text(encoded,key))
 }
 
 func create_client_impl(config) {
@@ -74,7 +92,11 @@ func request(client, base, path, method, payload, streaming) {
             for name in keys(response) {
                 safe_name := name
                 if name != "_body" && name != "_status" && name != "_headers" { safe_name = redact(name,key) }
-                safe_response[safe_name] := redact_value(response[name],key)
+                if name == "_body" && type(response[name]) == "string" && (!streaming || status < 200 || status > 299) {
+                    safe_response[safe_name] := redact_body(response[name],key)
+                } else {
+                    safe_response[safe_name] := redact_value(response[name],key)
+                }
             }
             return Ok(safe_response)
         }
@@ -104,7 +126,7 @@ func response_map(result,key,streaming) {
                 return {"ok":true,"status_code":status,"data":null,"events":redact_value(decoded["events"],key),"response":response}
             }
             data := null
-            try { data = redact_value(parse_json(body),key) } except error { data = null }
+            try { data = parse_json(body) } except error { data = null }
             if status < 200 || status > 299 {
                 provider_error := get(data,"error",null)
                 message := get(provider_error,"message",provider_error)
