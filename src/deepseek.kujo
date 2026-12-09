@@ -89,19 +89,33 @@ func request(client, base, path, method, payload, streaming) {
         case Ok(response): {
             status := get(response,"_status",0)
             if type(status) != "int" || status < 100 || status > 599 { return Err("DeepSeek returned an invalid HTTP status.") }
-            safe_response := {}
-            for name in keys(response) {
-                safe_name := name
-                if name != "_body" && name != "_status" && name != "_headers" { safe_name = redact(name,key) }
-                if name == "_body" && type(response[name]) == "string" && (!streaming || status < 200 || status > 299) {
-                    safe_response[safe_name] := redact_body(response[name],key)
-                } else {
-                    safe_response[safe_name] := redact_value(response[name],key)
-                }
-            }
-            return Ok(safe_response)
+            if streaming && status >= 200 && status <= 299 { return Ok(response) }
+            return Ok(sanitize_response(response,key,false))
         }
     }
+}
+
+func sanitize_response(response, key, streaming) {
+    safe := {}
+    for name in keys(response) {
+        value := response[name]
+        safe_name := name
+        if name != "_body" && name != "_status" && name != "_headers" && name != "_stream_chunks" {
+            safe_name = redact(name,key)
+        }
+        if name == "_body" && type(value) == "string" && !streaming {
+            safe[safe_name] := redact_body(value,key)
+        } else if name == "_stream_chunks" && streaming && type(value) == "array" {
+            // A credential can cross a transport chunk boundary.
+            combined := join(value,"")
+            cleaned := redact(combined,key)
+            if combined != cleaned { value = [cleaned] }
+            safe[safe_name] := value
+        } else {
+            safe[safe_name] := redact_value(value,key)
+        }
+    }
+    return safe
 }
 
 func response_map(result,key,streaming) {
@@ -123,7 +137,7 @@ func response_map(result,key,streaming) {
                         return {"ok":false,"status_code":status,"message":redact(message,key)}
                     }
                 }
-                return {"ok":true,"status_code":status,"data":null,"events":redact_value(decoded["events"],key),"response":response}
+                return {"ok":true,"status_code":status,"data":null,"events":redact_value(decoded["events"],key),"response":sanitize_response(response,key,true)}
             }
             data := null
             try { data = parse_json(body) } except error { data = null }

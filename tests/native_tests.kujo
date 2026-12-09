@@ -68,3 +68,17 @@ test "malformed native transport reply returns a structured failure" {
     assert_false(result["ok"])
     assert_equal(result["message"],"DeepSeek transport must return a Result.")
 }
+
+test "native streaming decodes data before replacing reflected credential text" {
+    client := create_client({"api_key":"true","transport":func(url,options) {
+        return Ok({"_status":200,"_stream_chunks":[
+            "data: {\"ready\":true,\"message\":\"tr",
+            "ue\"}\n\ndata: [DONE]\n\n"
+        ]})
+    }})
+    reply := client_chat(client,{"stream":true})
+    assert_true(reply["ok"])
+    assert_true(reply["events"][0]["ready"])
+    assert_equal(reply["events"][0]["message"],"[REDACTED]")
+    assert_equal(contains(join(reply["response"]["_stream_chunks"],""),"true"),0)
+}
