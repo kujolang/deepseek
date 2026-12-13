@@ -82,3 +82,25 @@ test "native streaming decodes data before replacing reflected credential text" 
     assert_equal(reply["events"][0]["message"],"[REDACTED]")
     assert_equal(contains(join(reply["response"]["_stream_chunks"],""),"true"),0)
 }
+
+test "native transport applies response and timeout bounds" {
+    client := create_client({"api_key":"fixture","timeout":7,"transport":func(url, options) {
+        assert_equal(options["timeout"],7)
+        assert_equal(options["max_response_bytes"],8388608)
+        return Ok({"_status":200,"_body":{}})
+    }})
+    reply := client_chat(client,{})
+    assert_false(reply["ok"])
+    assert_equal(reply["message"],"DeepSeek returned an invalid or oversized response body.")
+
+    client = create_client({"api_key":"fixture","timeout":0,"transport":func(url, options) {
+        return Err("unexpected fixture transport call")
+    }})
+    assert_equal(client_chat(client,{})["message"],"DeepSeek timeout must be a positive finite number.")
+}
+
+test "native stream parser caps aggregate UTF-8 bytes" {
+    payload := repeat("é",4194304)
+    assert_equal(byte_length(payload),8388608)
+    assert_false(parse_stream([payload,"x"],"")["ok"])
+}

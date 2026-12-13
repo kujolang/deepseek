@@ -1,5 +1,7 @@
 CHAT_BASE := "https://api.deepseek.com/v1"
 
+RESPONSE_LIMIT := 8388608
+
 func get(value, key, fallback) {
     if type(value) == "dict" && has_key(value, key) { return value[key] }
     return fallback
@@ -79,7 +81,11 @@ func request(client, base, path, method, payload, streaming) {
     if type(transport) != "function" { transport = http_request }
     headers := {"Authorization":"Bearer "+key}
     if method == "POST" { headers["Content-Type"] := "application/json" }
-    options := {"method":method,"timeout":get(client,"timeout",60.0),"redirects":"none","_headers":headers}
+    timeout := get(client,"timeout",60.0)
+    if (type(timeout) != "int" && type(timeout) != "float") || timeout <= 0 || timeout - timeout != 0 {
+        return Err("DeepSeek timeout must be a positive finite number.")
+    }
+    options := {"method":method,"timeout":timeout,"redirects":"none","max_response_bytes":RESPONSE_LIMIT,"_headers":headers}
     if type(payload) == "dict" { options["_body"] := to_json(payload) }
     if streaming { options["stream"] := true }
     result := transport(base+path,options)
@@ -89,6 +95,10 @@ func request(client, base, path, method, payload, streaming) {
         case Ok(response): {
             status := get(response,"_status",0)
             if type(status) != "int" || status < 100 || status > 599 { return Err("DeepSeek returned an invalid HTTP status.") }
+            raw := get(response,"_body","")
+            if type(raw) != "string" || byte_length(raw) > RESPONSE_LIMIT {
+                return Err("DeepSeek returned an invalid or oversized response body.")
+            }
             if streaming && status >= 200 && status <= 299 { return Ok(response) }
             return Ok(sanitize_response(response,key,false))
         }
@@ -167,10 +177,15 @@ func parse_stream_impl(chunks, body) {
     failed := {"ok":false,"events":[]}
     combined := body
     if type(chunks) == "array" && len(chunks) > 0 {
-        for chunk in chunks { if type(chunk) != "string" { return failed } }
+        size := 0
+        for chunk in chunks {
+            if type(chunk) != "string" { return failed }
+            size = size + byte_length(chunk)
+            if size > RESPONSE_LIMIT { return failed }
+        }
         combined = join(chunks,"")
     }
-    if type(combined) != "string" { return failed }
+    if type(combined) != "string" || byte_length(combined) > RESPONSE_LIMIT { return failed }
     if contains(combined,"\r") > 0 { combined = replace(replace(combined,"\r\n","\n"),"\r","\n") }
     blocks := split(combined,"\n\n")
     events := []
